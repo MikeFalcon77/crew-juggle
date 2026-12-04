@@ -14,7 +14,7 @@ export type CategoryId =
 export const CATEGORIES: Record<CategoryId, { name: string; color: string; sub: string[] }> = {
   food: {
     name: 'Food',
-    color: '#7564c7',
+    color: '#2463eb',
     sub: [
       'Dairy & eggs',
       'Fruit & vegetables',
