@@ -1,13 +1,18 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 export function useDialogKeyboard(busy: boolean, onClose: () => void) {
   const ref = useRef<HTMLElement>(null);
   const current = useRef({ busy, onClose });
   current.current = { busy, onClose };
+  // Read during the first render: by the time effects run, autoFocus has moved focus into the dialog.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
   useEffect(() => {
-    const previous = document.activeElement as HTMLElement | null;
     const panel = ref.current;
     if (!panel) return;
     function key(event: KeyboardEvent) {
+      // Keys from inside the panel, or from the page when focus fell out of it (a field became
+      // disabled while saving, or a click landed on plain text); never keys meant for another dialog.
+      const target = event.target as Node | null;
+      if (!(target && panel!.contains(target)) && target !== document.body) return;
       if (event.key === 'Escape' && !current.current.busy) {
         event.preventDefault();
         current.current.onClose();
@@ -21,7 +26,10 @@ export function useDialogKeyboard(busy: boolean, onClose: () => void) {
         const first = fields[0],
           last = fields.at(-1);
         if (!fields.length) event.preventDefault();
-        else if (event.shiftKey && document.activeElement === first) {
+        else if (!panel!.contains(document.activeElement)) {
+          event.preventDefault();
+          (event.shiftKey ? last : first)?.focus();
+        } else if (event.shiftKey && document.activeElement === first) {
           event.preventDefault();
           last?.focus();
         } else if (!event.shiftKey && document.activeElement === last) {
@@ -30,11 +38,11 @@ export function useDialogKeyboard(busy: boolean, onClose: () => void) {
         }
       }
     }
-    panel.addEventListener('keydown', key);
+    document.addEventListener('keydown', key);
     return () => {
-      panel.removeEventListener('keydown', key);
-      previous?.focus();
+      document.removeEventListener('keydown', key);
+      if (opener?.isConnected) opener.focus();
     };
-  }, []);
+  }, [opener]);
   return ref;
 }

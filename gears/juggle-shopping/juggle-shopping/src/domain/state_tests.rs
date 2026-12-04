@@ -433,6 +433,28 @@ fn quantities_are_checked_before_completing_a_quantified_list_item() {
     }
 }
 #[test]
+fn a_unit_counts_only_as_a_whole_word() {
+    // "2 gallons" is not 2 grams: two bottles of milk complete it.
+    let mut state = State::default();
+    state
+        .apply(
+            &Action::Add {
+                items: vec![NewItem {
+                    id: Uuid::new_v4(),
+                    name: "Milk".into(),
+                    quantity: "2 gallons".into(),
+                }],
+            },
+            "Pip",
+        )
+        .unwrap();
+    let mut receipt = draft();
+    receipt.eligible = state.list.clone();
+    state.receipts.push(receipt);
+    state.finish_receipt(0, extracted(338), ZONE).unwrap();
+    assert!(state.list[0].done);
+}
+#[test]
 fn translated_manual_alias_reuses_the_existing_product_type() {
     let mut state = State::default();
     state

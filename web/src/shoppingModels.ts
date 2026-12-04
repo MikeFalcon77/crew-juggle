@@ -1,4 +1,5 @@
 import { getCrewZone } from './time';
+import { newId } from './uuid';
 export type CategoryId =
   | 'food'
   | 'restaurants'
@@ -212,7 +213,7 @@ export function parseList(text: string, catalog: Product[] = []): ListItem[] {
       const name = suffix ? line.slice(0, -suffix[0].length) : prefix ? prefix[2] : line;
       const known = findProduct(name, catalog);
       return {
-        id: crypto.randomUUID(),
+        id: newId(),
         productId: known?.id,
         name: known?.name || name,
         quantity: suffix?.[1] || prefix?.[1] || '1',

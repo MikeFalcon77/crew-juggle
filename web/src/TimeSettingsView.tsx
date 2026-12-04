@@ -4,6 +4,7 @@ import { Globe2, Check } from 'lucide-react';
 import { api } from './api';
 import { browserZone as deviceZone, getCrewZone, zoneName } from './time';
 import type { CrewPreferences } from './types';
+import { newId } from './uuid';
 export default function SettingsView({
   data,
   myUid,
@@ -35,12 +36,12 @@ export default function SettingsView({
   const selected = edit?.timezone || data.preferences.timezone;
   function choose(timezone: string) {
     setSaved(false);
-    setEdit({ timezone, revision: data.preferences.revision, operationId: crypto.randomUUID() });
+    setEdit({ timezone, revision: data.preferences.revision, operationId: newId() });
   }
   const save = useMutation({
     mutationFn: () =>
       api('/me/preferences', 'PUT', {
-        operation_id: edit?.operationId || crypto.randomUUID(),
+        operation_id: edit?.operationId || newId(),
         expected_revision: edit?.revision ?? data.preferences.revision,
         timezone: selected,
       }),

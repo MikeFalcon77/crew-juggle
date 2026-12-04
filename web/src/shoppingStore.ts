@@ -9,6 +9,7 @@ import {
   type CorrectionRule,
 } from './shoppingModels';
 import type { Me } from './types';
+import { newId } from './uuid';
 
 export type ShoppingSnapshot = {
   rules?: CorrectionRule[];
@@ -150,6 +151,8 @@ export function useShopping() {
   const [account, setAccount] = useState<Account>({ uid, snapshot: EMPTY(), queue: [] });
   const [loaded, setLoaded] = useState(false);
   const [error, setError] = useState('');
+  // One-off messages from the background sync, shown by the page as a toast.
+  const [notice, setNotice] = useState('');
   const [online, setOnline] = useState(navigator.onLine);
   const [syncing, setSyncing] = useState(false);
   const [photoCache, setPhotoCache] = useState<Record<string, string[]>>({});
@@ -208,7 +211,14 @@ export function useShopping() {
               operation.photos.forEach((blob, index) =>
                 body.append('photo', blob, `receipt-${index + 1}.jpg`),
               );
-              await apiAt('/juggle-shopping/v1/receipts', 'POST', body);
+              const saved = await apiAt<{ id?: string }>(
+                '/juggle-shopping/v1/receipts',
+                'POST',
+                body,
+              );
+              // The server books identical photos once and answers with the receipt it already has.
+              if (active.current && saved?.id && saved.id !== operation.id)
+                setNotice('This receipt was already scanned. Nothing new was booked.');
             }
             // Install server state and remove this operation atomically. Lost responses replay the same ID.
             const snapshot = await apiAt<ShoppingSnapshot>('/juggle-shopping/v1/state');
@@ -280,7 +290,7 @@ export function useShopping() {
     };
   }, [uid, sync]);
   const enqueue = async (action: Action) => {
-    const id = crypto.randomUUID();
+    const id = newId();
     await apply((a) => {
       a.queue.push({ id, kind: 'command', command: { operation_id: id, action } });
     });
@@ -314,7 +324,7 @@ export function useShopping() {
           if (!current || (action.kind === 'mark' && current.done === action.done)) continue;
           action.revision = current.revision || 1;
         }
-        const id = crypto.randomUUID();
+        const id = newId();
         a.queue.push({ id, kind: 'command', command: { operation_id: id, action } });
       }
     })
@@ -341,7 +351,7 @@ export function useShopping() {
         return (await fetch(url)).blob();
       }),
     );
-    const id = crypto.randomUUID();
+    const id = newId();
     await apply((a) => {
       a.queue.push({ id, kind: 'upload', photos, createdAt: new Date().toISOString() });
     });
@@ -351,7 +361,7 @@ export function useShopping() {
     if (!online) throw new Error('Go online to fix the receipt');
     const { photos: _photos, photoError: _photoError, ...metadata } = receipt;
     await apiAt('/juggle-shopping/v1/commands', 'POST', {
-      operation_id: crypto.randomUUID(),
+      operation_id: newId(),
       action: {
         kind: 'edit_receipt',
         receipt: metadata,
@@ -364,14 +374,14 @@ export function useShopping() {
   }
   async function retryReceipt(receipt: Receipt) {
     await apiAt('/juggle-shopping/v1/commands', 'POST', {
-      operation_id: crypto.randomUUID(),
+      operation_id: newId(),
       action: { kind: 'retry', id: receipt.id, revision: receipt.revision },
     });
     await refresh();
   }
   async function deleteReceipt(receipt: Receipt) {
     await apiAt('/juggle-shopping/v1/commands', 'POST', {
-      operation_id: crypto.randomUUID(),
+      operation_id: newId(),
       action: { kind: 'delete_receipt', id: receipt.id, revision: receipt.revision },
     });
     await refresh();
@@ -420,7 +430,7 @@ export function useShopping() {
           const current = a.snapshot.catalog.find((p) => p.id === action.product.id);
           if (current) action.product.revision = current.revision;
         }
-        pending.command.operation_id = crypto.randomUUID();
+        pending.command.operation_id = newId();
       }
     });
     void sync();
@@ -429,6 +439,8 @@ export function useShopping() {
     data,
     loaded,
     error,
+    notice,
+    clearNotice: () => setNotice(''),
     online,
     syncing,
     pending: account.queue,
@@ -440,7 +452,7 @@ export function useShopping() {
     saveRule: async (rule: CorrectionRule) => {
       if (!online) throw new Error('Go online to change the rule');
       await apiAt('/juggle-shopping/v1/commands', 'POST', {
-        operation_id: crypto.randomUUID(),
+        operation_id: newId(),
         action: { kind: 'rule', rule },
       });
       await refresh();
@@ -448,7 +460,7 @@ export function useShopping() {
     deleteRule: async (rule: CorrectionRule) => {
       if (!online) throw new Error('Go online to delete the rule');
       await apiAt('/juggle-shopping/v1/commands', 'POST', {
-        operation_id: crypto.randomUUID(),
+        operation_id: newId(),
         action: { kind: 'rule_delete', id: rule.id, revision: rule.revision },
       });
       await refresh();
@@ -459,6 +471,6 @@ export function useShopping() {
     sync,
     discardPending,
     retryPending,
-    importText: (text: string) => enqueue({ kind: 'import', id: crypto.randomUUID(), text }),
+    importText: (text: string) => enqueue({ kind: 'import', id: newId(), text }),
   };
 }

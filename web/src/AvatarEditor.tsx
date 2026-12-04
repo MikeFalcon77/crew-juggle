@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api, ApiError } from './api';
 import { cropLayout } from './crop';
 import type { Person, AvatarMeta } from './types';
+import { newId } from './uuid';
 export default function AvatarEditor({
   person,
   meta,
@@ -27,7 +28,7 @@ export default function AvatarEditor({
   const [pan, setPan] = useState({ x: 0, y: 0 });
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
-  const [operation, setOperation] = useState(crypto.randomUUID());
+  const [operation, setOperation] = useState(newId());
   useEffect(() => {
     if (!source) return;
     let alive = true;
@@ -67,7 +68,7 @@ export default function AvatarEditor({
     if (!image) return;
     const box = cropLayout(image.naturalWidth, image.naturalHeight, zoom, x, y);
     setPan({ x: box.x, y: box.y });
-    setOperation(crypto.randomUUID());
+    setOperation(newId());
   }
   async function invalidate() {
     await Promise.all(
@@ -139,7 +140,7 @@ export default function AvatarEditor({
               setZoom(1);
               setPan({ x: 0, y: 0 });
               setSource(URL.createObjectURL(file));
-              setOperation(crypto.randomUUID());
+              setOperation(newId());
             }}
           />
         </label>
@@ -200,7 +201,7 @@ export default function AvatarEditor({
                 onChange={(event) => {
                   setZoom(Number(event.target.value));
                   setPan({ x: 0, y: 0 });
-                  setOperation(crypto.randomUUID());
+                  setOperation(newId());
                 }}
               />
             </label>
@@ -217,7 +218,7 @@ export default function AvatarEditor({
               className="text-button"
               disabled={disabled || save.isPending}
               onClick={() => {
-                save.mutate({ remove: true, operationId: crypto.randomUUID() });
+                save.mutate({ remove: true, operationId: newId() });
               }}
             >
               Remove photo

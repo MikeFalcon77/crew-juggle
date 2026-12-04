@@ -40,8 +40,10 @@ HEADERS = ("content-type", "cache-control")
 
 def normalize(value: Any, today: dt.date) -> Any:
     if isinstance(value, dict):
+        # Keys can hold dates too (scheduled_times uses "YYYY-MM-DD/HH:MM").
         return {
-            key: PLACEHOLDER_KEYS[key] if key in PLACEHOLDER_KEYS and item is not None
+            _relative_dates(key, today): PLACEHOLDER_KEYS[key]
+            if key in PLACEHOLDER_KEYS and item is not None
             else normalize(item, today)
             for key, item in value.items()
         }
@@ -52,8 +54,12 @@ def normalize(value: Any, today: dt.date) -> Any:
             return "<timestamp>"
         if UUID4.match(value):
             return "<uuid4>"
-        return DATE.sub(lambda m: _relative(m.group(1), today), value)
+        return _relative_dates(value, today)
     return value
+
+
+def _relative_dates(text: str, today: dt.date) -> str:
+    return DATE.sub(lambda m: _relative(m.group(1), today), text)
 
 
 def _relative(text: str, today: dt.date) -> str:

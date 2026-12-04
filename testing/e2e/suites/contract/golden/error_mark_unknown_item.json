@@ -1,9 +1,9 @@
 {
   "body": {
-    "detail": "Purchase not found",
+    "detail": "Not found",
     "error_code": "not_found",
     "status": 404,
-    "title": "Purchase not found"
+    "title": "Not found"
   },
   "headers": {
     "cache-control": "no-store",

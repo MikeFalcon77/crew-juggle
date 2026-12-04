@@ -73,7 +73,8 @@ pub(super) fn quantity_fulfilled(list: &ListItem, items: &[ReceiptItem]) -> bool
         return true;
     }
     static QUANTITY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
-        regex::Regex::new(r"(?i)(\d+(?:[.,]\d+)?)\s*(кг|kg|мл|ml|л|l|г|g|шт\.?|бр\.?|pcs?\.?|packs?|уп\.?|пачк[аи]?|бут\.?)?").expect("constant quantity regex")
+        // A unit counts only as a whole word: "2 gallons" is 2 pieces, not 2 grams.
+        regex::Regex::new(r"(?i)(\d+(?:[.,]\d+)?)\s*(?:(кг|kg|мл|ml|л|l|г|g|шт\.?|бр\.?|pcs?\.?|packs?|уп\.?|пачк[аи]?|бут\.?)(?:[^\p{L}]|$))?").expect("constant quantity regex")
     });
     fn unit(value: &str) -> (&'static str, f64) {
         match value.trim_end_matches('.').to_lowercase().as_str() {

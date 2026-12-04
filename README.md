@@ -27,7 +27,7 @@ Things to try:
 
 - Check off Zed's dishes as Zed, then try undoing it as Pip: the app asks you to confirm someone else's check-off.
 - Try “Hang the laundry” before “Start the laundry” (Sundays): a second step waits for its first step.
-- Scan any photo as a receipt. Without an OpenAI key, a **demo scanner** pretends to read it, saves a purchase and checks the bought things off the list.
+- Scan any photo as a receipt. Without an OpenAI model (`OPENAI_MODEL`), a **demo scanner** pretends to read it, saves a purchase and checks the bought things off the list.
 - Sign in as Nova: Flat 4B's routines, list and receipts simply do not exist for her.
 - Open <http://localhost:8080/docs>: every gear's API, generated from the routes it declares.
 

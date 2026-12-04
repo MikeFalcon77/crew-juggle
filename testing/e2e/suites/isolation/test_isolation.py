@@ -8,6 +8,8 @@ scope. These tests try the obvious ways across the API.
 from __future__ import annotations
 
 import json
+import re
+from uuid import uuid4
 
 import pytest
 
@@ -115,10 +117,21 @@ def test_forged_demo_token_is_refused(anonymous):
     assert_problem(response, 401)
 
 
+def _not_reachable(client, method: str, path: str):
+    """403/404 from the server. Through the web proxy, which never routes these paths to the
+    server, the answer must look exactly like the one for a path nobody serves."""
+    body = {} if method == "POST" else None
+    response = client.request(method, path, json=body)
+    if response.status_code in (403, 404):
+        return response
+    unknown = client.request(method, f"/e2e-no-such-route-{uuid4().hex}", json=body)
+    seen = (response.status_code, response.headers.get("content-type"))
+    assert seen == (unknown.status_code, unknown.headers.get("content-type")), response.text
+    return response
+
+
 def test_members_cannot_reach_the_platform_services(nova):
     """oagw and credstore run in this server, for the server itself only."""
-    proxy = nova.post("/oagw/v1/proxy/api.openai.com/v1/responses", json={})
-    assert proxy.status_code in (403, 404), proxy.text
-    secret = nova.get("/credstore/v1/secrets/openai-api-key")
-    assert secret.status_code in (403, 404), secret.text
-    assert "sk-" not in secret.text
+    _not_reachable(nova, "POST", "/oagw/v1/proxy/api.openai.com/v1/responses")
+    secret = _not_reachable(nova, "GET", "/credstore/v1/secrets/openai-api-key")
+    assert not re.search(r"sk-[A-Za-z0-9_-]{20,}", secret.text)

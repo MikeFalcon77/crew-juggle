@@ -6,6 +6,7 @@ import PersonAvatar from './PersonAvatar';
 import { useDialogKeyboard } from './useDialogKeyboard';
 import { WEEKDAYS, daysLabel } from './time';
 import type { AvatarMeta, Person, Routine, Version } from './types';
+import { newId } from './uuid';
 
 export function nextDate(date: string) {
   const day = new Date(`${date}T12:00:00Z`);
@@ -22,7 +23,7 @@ export function routineId(name: string) {
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 40);
-  return `${slug || 'routine'}-${crypto.randomUUID().slice(0, 6)}`;
+  return `${slug || 'routine'}-${newId().slice(0, 6)}`;
 }
 
 export default function RoutineEditor({
@@ -93,7 +94,7 @@ export default function RoutineEditor({
   const save = useMutation({
     mutationFn: () =>
       api('/schedule', 'PUT', {
-        operation_id: crypto.randomUUID(),
+        operation_id: newId(),
         expected_revision: expectedRevision,
         effective_from: effective,
         routine: { ...form, id: form.id || routineId(form.name) },
