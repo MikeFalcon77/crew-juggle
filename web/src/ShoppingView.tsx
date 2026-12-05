@@ -56,6 +56,7 @@ import { useShopping } from './shoppingStore';
 import { ShoppingCamera } from './ShoppingCamera';
 import type { AppRoute } from './routes';
 import './shopping.css';
+import { newId } from './uuid';
 
 export default function ShoppingView({
   route,
@@ -86,6 +87,12 @@ export default function ShoppingView({
   const [catalogProduct, setCatalogProduct] = useState<string | null>(null);
   const [category, setCategory] = useState<CategoryId | null>(null);
   const [notice, setNotice] = useState<{ text: string; receiptId?: string } | null>(null);
+  const { notice: storeNotice, clearNotice } = store;
+  useEffect(() => {
+    if (!storeNotice) return;
+    setNotice({ text: storeNotice });
+    clearNotice();
+  }, [storeNotice, clearNotice]);
   const [selectedHistoryMonth, setHistoryMonth] = useState<string | null>(null);
   const historyMonth = selectedHistoryMonth ?? currentMonth;
   const [historyQuery, setHistoryQuery] = useState('');
@@ -184,7 +191,7 @@ export default function ShoppingView({
   function addProduct(p: Product) {
     void addItems([
       {
-        id: crypto.randomUUID(),
+        id: newId(),
         productId: p.id,
         name: p.name,
         quantity: '1',
@@ -202,7 +209,7 @@ export default function ShoppingView({
   function repeatReceipt(receipt: Receipt) {
     void addItems(
       receipt.items.map((i) => ({
-        id: crypto.randomUUID(),
+        id: newId(),
         productId: i.productId,
         name: catalog.find((p) => p.id === i.productId)?.name || i.name,
         quantity: `${i.quantity} ${i.unit}`,

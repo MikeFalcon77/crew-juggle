@@ -13,7 +13,7 @@ pub enum Error {
     Invalid(String),
     #[error("Someone changed this on another device. Refresh and try again.")]
     Conflict,
-    #[error("Purchase not found")]
+    #[error("Not found")]
     NotFound,
     #[error("Shopping is temporarily unavailable")]
     Storage,

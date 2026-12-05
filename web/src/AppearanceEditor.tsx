@@ -4,6 +4,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { api } from './api';
 import RoutineFace, { moods } from './RoutineFace';
 import type { Appearance, Mood, Routine } from './types';
+import { newId } from './uuid';
 export default function AppearanceEditor({
   routine,
   appearance,
@@ -20,7 +21,7 @@ export default function AppearanceEditor({
   const [expectedRevision] = useState(appearance?.revision || 0);
   const client = useQueryClient();
   const [mood, setMood] = useState<Mood>(appearance?.mood || 'happy');
-  const [operation, setOperation] = useState(crypto.randomUUID());
+  const [operation, setOperation] = useState(newId());
   const save = useMutation({
     mutationFn: () =>
       api(`/schedule/${routine.id}/appearance`, 'PUT', {
@@ -64,7 +65,7 @@ export default function AppearanceEditor({
               disabled={save.isPending}
               onClick={() => {
                 setMood(item.id);
-                setOperation(crypto.randomUUID());
+                setOperation(newId());
               }}
             >
               <RoutineFace mood={item.id} />

@@ -39,7 +39,7 @@
   border-top: 5px solid #80baa5;
 }
 .today-neutral {
-  border-top: 5px solid #a999db;
+  border-top: 5px solid #99aedb;
 }
 .today-next {
   border-top: 5px solid #8baade;
@@ -111,8 +111,8 @@
   color: #46516d;
 }
 .today-people button.active {
-  background: #eeecff;
-  border-color: #8274cc;
+  background: #ecf2ff;
+  border-color: #7490cc;
 }
 .today-people .person-avatar {
   width: 34px;

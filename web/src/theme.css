@@ -6,9 +6,9 @@
   --canvas: #f6f7fc;
   --paper: #fff;
   --line: #dfe4f0;
-  --brand: #6257c9;
-  --brand-hover: #5146ad;
-  --brand-soft: #efedff;
+  --brand: #2463eb;
+  --brand-hover: #1d4ed8;
+  --brand-soft: #eff6ff;
   --blue-ink: #315ca8;
   --blue-soft: #eaf0ff;
   --blue-muted: #526a96;
@@ -37,7 +37,7 @@
 }
 
 body {
-  background: radial-gradient(ellipse at 95% 0, #eeeaff80, transparent 640px), var(--canvas);
+  background: radial-gradient(ellipse at 95% 0, #dbeafe80, transparent 640px), var(--canvas);
 }
 
 button,
@@ -133,7 +133,7 @@ h1 span {
 }
 
 .desktop-nav button:hover {
-  background: #f4f3fc;
+  background: #f3f6fc;
   color: var(--brand);
 }
 
@@ -192,7 +192,7 @@ h1 span {
 .google-button {
   color: white;
   background: var(--brand);
-  box-shadow: 0 3px 8px #6257c916;
+  box-shadow: 0 3px 8px #2463eb16;
 }
 
 .primary:hover,
@@ -206,7 +206,7 @@ h1 span {
 }
 
 .secondary:hover {
-  background: #e4dffd;
+  background: #dfe8fd;
 }
 
 .text-button {
@@ -260,7 +260,7 @@ h1 span {
 .editor input:hover,
 .editor select:hover,
 .settings-card select:hover {
-  border-color: #aea7e0;
+  border-color: #a7b9e0;
 }
 
 .editor label,
@@ -302,7 +302,7 @@ h1 span {
 
 .daily-summary {
   background: var(--brand-soft);
-  border-color: #e1dcfb;
+  border-color: #dce6fb;
   border-radius: var(--radius-card);
   padding: 24px;
   gap: 18px;
@@ -318,12 +318,12 @@ h1 span {
 }
 
 .summary-copy strong {
-  color: #494180;
+  color: #415580;
   font-size: 18px;
 }
 
 .summary-copy p {
-  color: #62648c;
+  color: #626f8c;
   font-size: 13px;
   line-height: 1.7;
 }
@@ -334,7 +334,7 @@ h1 span {
 
 .summary-meter > div {
   height: 8px;
-  background: #dbd6f8;
+  background: #d6e1f8;
 }
 
 .summary-meter i {
@@ -369,7 +369,7 @@ h1 span {
 }
 
 .next-task {
-  color: #59508c;
+  color: #50638c;
   font-size: 12px;
   margin-top: 9px;
   line-height: 1.6;
@@ -841,7 +841,7 @@ body:has(.modal-backdrop) {
 }
 
 .crop-stage {
-  border-color: #d4cdfa;
+  border-color: #cddbfa;
 }
 
 .photo-file input::file-selector-button {
@@ -927,8 +927,8 @@ body:has(.modal-backdrop) {
 
 .sound-button {
   color: var(--brand-hover);
-  background: #f6f4ff;
-  border-color: #e3def8;
+  background: #f4f7ff;
+  border-color: #dee6f8;
 }
 
 .push-status {
@@ -965,7 +965,7 @@ body:has(.modal-backdrop) {
 }
 
 .spinner {
-  border-color: #dfdaf8;
+  border-color: #dae3f8;
   border-top-color: var(--brand);
 }
 
@@ -983,7 +983,7 @@ body:has(.modal-backdrop) {
   background: #ffffffed;
   border-color: var(--line);
   border-radius: var(--radius-card);
-  box-shadow: 0 16px 80px #6257c912;
+  box-shadow: 0 16px 80px #2463eb12;
 }
 
 .login-card h1 {
@@ -1006,7 +1006,7 @@ body:has(.modal-backdrop) {
 }
 
 .decoration-one {
-  background: #e4e6ff;
+  background: #e4edff;
 }
 
 .decoration-two {
@@ -1496,9 +1496,9 @@ body:has(.modal-backdrop) {
   color: #59627c;
 }
 .track-tabs button.active {
-  background: #eeecff;
-  border-color: #8274cc;
-  color: #4e43a1;
+  background: #ecf2ff;
+  border-color: #7490cc;
+  color: #4361a1;
   font-weight: 650;
 }
 .settings-entry {
@@ -1509,10 +1509,10 @@ body:has(.modal-backdrop) {
   color: inherit;
 }
 .settings-entry span {
-  color: #6257c9;
+  color: var(--brand);
 }
 .record-highlight {
-  outline: 2px solid #8b80d1;
+  outline: 2px solid var(--brand);
   outline-offset: 3px;
   border-radius: 12px;
 }
@@ -1615,7 +1615,7 @@ body:has(.modal-backdrop) {
 .demo-character:hover:not(:disabled) {
   transform: translateY(-2px);
   border-color: var(--brand);
-  box-shadow: 0 10px 24px #6257c91f;
+  box-shadow: 0 10px 24px #2463eb1f;
 }
 .demo-character img {
   border-radius: 50%;

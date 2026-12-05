@@ -1,7 +1,7 @@
 """The API as the web client sees it, for Flat 4B as the demo seed leaves it.
 
-These snapshots were taken before the gears were restructured; the refactor
-must keep them passing without changes.
+These snapshots were taken before the gears were restructured. Change one only
+when the API changes on purpose, in the same commit and with the reason in it.
 """
 
 from __future__ import annotations

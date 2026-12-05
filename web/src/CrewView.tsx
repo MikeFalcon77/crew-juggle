@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import {
   ArrowRight,
   Camera,
@@ -16,6 +16,8 @@ import AvatarEditor from './AvatarEditor';
 import PersonAvatar from './PersonAvatar';
 import { zoneName } from './time';
 import type { AvatarMeta, Me, Person } from './types';
+import { useDialogKeyboard } from './useDialogKeyboard';
+import { newId as makeId } from './uuid';
 
 const tones = [
   { id: 'blue', name: 'Blue' },
@@ -97,8 +99,8 @@ export default function CrewView({
   });
   function open(person: Person | 'new') {
     setEditing(person);
-    setNewId(`p-${crypto.randomUUID().slice(0, 8)}`);
-    setOperationId(crypto.randomUUID());
+    setNewId(`p-${makeId().slice(0, 8)}`);
+    setOperationId(makeId());
     setName(person === 'new' ? '' : person.name);
     setTone(person === 'new' ? 'green' : person.tone);
     setMessage('');
@@ -259,12 +261,7 @@ export default function CrewView({
             if (event.target === event.currentTarget && !save.isPending) setEditing(null);
           }}
         >
-          <section
-            className="editor person-editor"
-            role="dialog"
-            aria-modal="true"
-            aria-labelledby="person-title"
-          >
+          <PersonDialog busy={save.isPending} onClose={() => setEditing(null)}>
             <div className="editor-head">
               <div>
                 <span className="eyebrow">CREW</span>
@@ -345,9 +342,33 @@ export default function CrewView({
                 </button>
               </div>
             </form>
-          </section>
+          </PersonDialog>
         </div>
       )}
     </>
+  );
+}
+
+// The person editor's panel: Escape closes it and Tab stays inside, like the other editors.
+function PersonDialog({
+  busy,
+  onClose,
+  children,
+}: {
+  busy: boolean;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const panel = useDialogKeyboard(busy, onClose);
+  return (
+    <section
+      ref={panel}
+      className="editor person-editor"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="person-title"
+    >
+      {children}
+    </section>
   );
 }

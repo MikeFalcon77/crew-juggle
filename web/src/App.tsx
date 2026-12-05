@@ -30,6 +30,7 @@ import { browserZone, setCrewZone, zoneName } from './time';
 import { disablePush, registerPush, ring } from './push';
 import { celebrationFor, type Celebration } from './celebration';
 import type { CrewPreferences, Day, Me, Occurrence, RoutinesMe } from './types';
+import { newId } from './uuid';
 
 const PUSH_ID = 'crew-juggle-push-id';
 const SOUND = 'crew-juggle-sound';
@@ -236,7 +237,7 @@ export default function App() {
       return;
     }
     setSaving(item.id);
-    mark.mutate({ item, operationId: crypto.randomUUID(), confirmedBy });
+    mark.mutate({ item, operationId: newId(), confirmedBy });
   }
   function confirmUndo() {
     if (!confirmation) return;
@@ -513,7 +514,7 @@ export default function App() {
               ? 'Offline'
               : day.isError
                 ? 'Server unavailable'
-                : 'Everyone sees changes live'}
+                : 'Changes reach everyone in seconds'}
           </span>
         </footer>
         {confirmation && day.data && (

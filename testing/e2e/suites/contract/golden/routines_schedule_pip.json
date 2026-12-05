@@ -83,14 +83,14 @@
       }
     ],
     "scheduled_times": {
-      "2026-11-09/08:00": "<timestamp>",
-      "2026-11-09/09:00": "<timestamp>",
-      "2026-11-09/10:00": "<timestamp>",
-      "2026-11-09/11:00": "<timestamp>",
-      "2026-11-09/19:00": "<timestamp>",
-      "2026-11-09/19:30": "<timestamp>",
-      "2026-11-09/20:00": "<timestamp>",
-      "2026-11-09/21:00": "<timestamp>"
+      "<day+0>/08:00": "<timestamp>",
+      "<day+0>/09:00": "<timestamp>",
+      "<day+0>/10:00": "<timestamp>",
+      "<day+0>/11:00": "<timestamp>",
+      "<day+0>/19:00": "<timestamp>",
+      "<day+0>/19:30": "<timestamp>",
+      "<day+0>/20:00": "<timestamp>",
+      "<day+0>/21:00": "<timestamp>"
     },
     "timezone": "Europe/Berlin",
     "today": "<day+0>",
