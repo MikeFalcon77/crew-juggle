@@ -32,6 +32,9 @@ const SB = PROVIDERS.filter((p) => p.visible && !p.main).map((p) => p.id);
 /** Email and password, email links and password reset: not supported yet. */
 const EMAIL_VISIBLE = false;
 
+/** The demo characters, shown on the real sign-in page too (pictures in public/characters). */
+const CREW = ['pip', 'zed', 'nova', 'ike', 'mochi'];
+
 /** Sign in through Firebase, or, on a local demo server, by picking a character. */
 export default function LoginView({
   mode,
@@ -139,6 +142,14 @@ export default function LoginView({
           </section>
         ) : (
           <>
+            <div className="login-crew" aria-hidden="true">
+              <div className="login-crew-faces">
+                {CREW.map((key) => (
+                  <img key={key} src={`/characters/${key}.svg`} alt="" width="48" height="48" />
+                ))}
+              </div>
+              <small>Pip, Zed, Nova, Ike and Mochi say hi.</small>
+            </div>
             <div className="provider-main">
               {MAIN.map((id) => (
                 <button

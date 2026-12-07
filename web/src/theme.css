@@ -1776,10 +1776,49 @@ body:has(.modal-backdrop) {
 }
 
 /* ---- Sign-in providers: outline buttons with brand logos, "Just for SB" panel ---- */
+.login-crew {
+  display: grid;
+  justify-items: center;
+  gap: 8px;
+  margin-top: 24px;
+}
+.login-crew-faces {
+  display: flex;
+}
+.login-crew-faces img {
+  width: 48px;
+  height: 48px;
+  margin-left: -9px;
+  border: 3px solid var(--paper);
+  border-radius: 50%;
+  background: var(--paper);
+  box-shadow: 0 2px 8px #1b244014;
+  transition: transform 0.2s ease;
+}
+.login-crew-faces img:first-child {
+  margin-left: 0;
+}
+.login-crew-faces img:nth-child(even) {
+  transform: translateY(3px);
+}
+.login-crew-faces:hover img {
+  transform: translateY(-3px);
+}
+.login-crew small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .login-crew-faces img,
+  .login-crew-faces:hover img {
+    transition: none;
+    transform: none;
+  }
+}
 .provider-main {
   display: grid;
   gap: 10px;
-  margin: 27px 0 18px;
+  margin: 20px 0 18px;
 }
 .auth-button {
   display: inline-flex;

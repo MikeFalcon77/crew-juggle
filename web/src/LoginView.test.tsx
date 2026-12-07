@@ -45,6 +45,16 @@ describe('LoginView', () => {
     expect(screen.getAllByRole('button')).toHaveLength(2);
   });
 
+  it('shows the crew characters above the sign-in buttons', () => {
+    mount();
+    const faces = [...document.querySelectorAll('.login-crew img')].map((i) =>
+      i.getAttribute('src'),
+    );
+    expect(faces).toEqual(
+      ['pip', 'zed', 'nova', 'ike', 'mochi'].map((k) => `/characters/${k}.svg`),
+    );
+  });
+
   it('asks to confirm the email while the address is unverified', () => {
     const props = mount({ pendingEmail: 'a@b.co' });
     expect(screen.queryByRole('region', { name: 'Just for SB' })).toBeNull();
