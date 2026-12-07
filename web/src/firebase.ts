@@ -3,6 +3,7 @@ import {
   type AuthProvider,
   createUserWithEmailAndPassword,
   FacebookAuthProvider,
+  getAdditionalUserInfo,
   getAuth,
   GithubAuthProvider,
   GoogleAuthProvider,
@@ -18,6 +19,7 @@ import {
   signOut,
   TwitterAuthProvider,
   type User,
+  type UserCredential,
 } from 'firebase/auth';
 
 const config = {
@@ -99,6 +101,14 @@ export function watchUser(
   // Token changes, not just auth state: verifying the email keeps the same uid
   // and only shows up as a fresh token.
   return onIdTokenChanged(auth, (user) => {
+    if (user && !user.email) {
+      // The server needs a verified email, and there is none to verify: this
+      // account can never get in, so it is signed out rather than left pending.
+      void signOut(auth);
+      pending(null);
+      callback(false);
+      return;
+    }
     if (user && !ready(user)) {
       pending(user.email);
       callback(false);
@@ -109,24 +119,39 @@ export function watchUser(
   });
 }
 
-/** Sends the verification mail when the address still needs it. */
-async function verifyIfNeeded(user: User) {
-  if (user.email && !user.emailVerified) await sendEmailVerification(user);
+/** Error code for a provider account that shares no email address. */
+const NO_EMAIL = 'crew-juggle/no-email';
+
+/**
+ * Mails the verification link once, when the account was just created with an
+ * unverified address. Later sign-ins do not mail again: the "Confirm your email"
+ * screen has "Send the mail again". A failed mail never fails the sign-in.
+ */
+async function verifyNewAccount(credential: UserCredential) {
+  const { user } = credential;
+  if (!user.email || user.emailVerified || !getAdditionalUserInfo(credential)?.isNewUser) return;
+  try {
+    await sendEmailVerification(user);
+  } catch {
+    /* Rate limit or network: the person can ask for the mail again. */
+  }
 }
 
 export async function login(id: ProviderId = 'google') {
-  const { user } = await signInWithPopup(requireAuth(), provider(id));
-  await verifyIfNeeded(user);
+  const credential = await signInWithPopup(requireAuth(), provider(id));
+  if (!credential.user.email) {
+    await signOut(requireAuth());
+    throw Object.assign(new Error('The account has no email address'), { code: NO_EMAIL });
+  }
+  await verifyNewAccount(credential);
 }
 
 export async function loginWithEmail(email: string, password: string) {
-  const { user } = await signInWithEmailAndPassword(requireAuth(), email, password);
-  await verifyIfNeeded(user);
+  await verifyNewAccount(await signInWithEmailAndPassword(requireAuth(), email, password));
 }
 
 export async function createAccount(email: string, password: string) {
-  const { user } = await createUserWithEmailAndPassword(requireAuth(), email, password);
-  await sendEmailVerification(user);
+  await verifyNewAccount(await createUserWithEmailAndPassword(requireAuth(), email, password));
 }
 
 export async function resetPassword(email: string) {
@@ -148,11 +173,19 @@ export async function sendLoginLink(email: string) {
   }
 }
 
+let linkSignIn: Promise<boolean> | null = null;
+
 /**
  * Finishes a sign-in link the user just opened. Returns false when the page was
- * not opened from one.
+ * not opened from one. Runs once per page load: the link's code works only once,
+ * and React may run the calling effect twice.
  */
-export async function completeLoginLink(askEmail: () => string | null): Promise<boolean> {
+export function completeLoginLink(askEmail: () => string | null): Promise<boolean> {
+  linkSignIn ??= finishLoginLink(askEmail);
+  return linkSignIn;
+}
+
+async function finishLoginLink(askEmail: () => string | null): Promise<boolean> {
   if (!auth || !isSignInWithEmailLink(auth, window.location.href)) return false;
   let email: string | null = null;
   try {
@@ -207,6 +240,8 @@ export function explain(error: unknown, id?: ProviderId): string {
   const code = (error as { code?: string })?.code ?? '';
   const name = id ? PROVIDER_NAMES[id] : 'This sign-in method';
   switch (code) {
+    case NO_EMAIL:
+      return `Your ${name} account does not share an email address. Make one visible there, or sign in another way.`;
     case 'auth/popup-closed-by-user':
     case 'auth/cancelled-popup-request':
     case 'auth/user-cancelled':
