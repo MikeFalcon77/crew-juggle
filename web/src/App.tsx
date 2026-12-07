@@ -17,7 +17,7 @@ import {
 import { api, apiAt, ApiError } from './api';
 import * as session from './session';
 import CrewView from './CrewView';
-import LoginView from './LoginView';
+import LoginView, { type EmailAction } from './LoginView';
 import Onboarding from './Onboarding';
 import RoutinesPage from './RoutinesPage';
 import SettingsView from './SettingsView';
@@ -62,6 +62,8 @@ export default function App() {
   const [cachedMe, setCachedMe] = useState<Me>();
   const [signedIn, setSignedIn] = useState<boolean | null>(null);
   const [signingIn, setSigningIn] = useState(false);
+  const [pendingEmail, setPendingEmail] = useState<string | null>(null);
+  const [signInInfo, setSignInInfo] = useState('');
   const { route, navigate: changeRoute } = useAppRoute();
   const page = route.page;
   const [online, setOnline] = useState(navigator.onLine);
@@ -81,6 +83,17 @@ export default function App() {
     );
     return () => clearTimeout(timer);
   }, [celebration]);
+
+  useEffect(() => {
+    if (config.data?.sign_in !== 'google') return;
+    const stop = session.watchPending(setPendingEmail);
+    setSigningIn(true);
+    void session
+      .completeLoginLink(() => window.prompt('Which email did you ask the sign-in link for?'))
+      .catch((e) => setError(session.explainSignInError(e)))
+      .finally(() => setSigningIn(false));
+    return stop;
+  }, [config.data]);
 
   useEffect(() => {
     if (!config.data) return;
@@ -254,6 +267,29 @@ export default function App() {
     }
     act(confirmation, confirmation.completed_by || undefined);
   }
+  function attempt(work: () => Promise<unknown>, done = '', id?: session.ProviderId) {
+    setError('');
+    setSignInInfo('');
+    setSigningIn(true);
+    void work()
+      .then(() => setSignInInfo(done))
+      .catch((e) => setError(session.explainSignInError(e, id)))
+      .finally(() => setSigningIn(false));
+  }
+  function emailSignIn(action: EmailAction, email: string, password: string) {
+    if (action === 'signin') attempt(() => session.signInWithEmail(email, password));
+    if (action === 'create') attempt(() => session.createAccount(email, password));
+    if (action === 'reset')
+      attempt(
+        () => session.resetPassword(email),
+        `If ${email} has an account, a reset link is on its way.`,
+      );
+    if (action === 'link')
+      attempt(
+        () => session.sendLoginLink(email),
+        `Sign-in link sent to ${email}. Open it in this browser.`,
+      );
+  }
   async function signOut() {
     try {
       if (pushId) await disablePush();
@@ -305,7 +341,7 @@ export default function App() {
       <LoginView
         mode={config.data!.sign_in}
         demoUsers={config.data!.demo_users}
-        googleReady={session.googleConfigured()}
+        firebaseReady={session.googleConfigured()}
         busy={signingIn || (signedIn === true && liveMe.isFetching)}
         error={
           error ||
@@ -315,14 +351,20 @@ export default function App() {
               : liveMe.error.message
             : '')
         }
-        onGoogle={() => {
-          setError('');
-          setSigningIn(true);
-          void session
-            .signInWithGoogle()
-            .catch((e) => setError(e.message))
-            .finally(() => setSigningIn(false));
-        }}
+        info={signInInfo}
+        pendingEmail={pendingEmail}
+        onProvider={(id) => attempt(() => session.signInWith(id), '', id)}
+        onEmail={emailSignIn}
+        onVerified={() =>
+          attempt(async () => {
+            if (!(await session.recheckVerification()))
+              throw new Error('The email is not confirmed yet. Open the link in the mail first.');
+          })
+        }
+        onResend={() =>
+          attempt(() => session.resendVerification(), 'Sent. Check your inbox and spam.')
+        }
+        onUseAnother={() => attempt(() => session.signOut())}
         onDemo={(key) => {
           setError('');
           setSigningIn(true);
