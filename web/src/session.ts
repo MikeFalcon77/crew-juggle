@@ -1,6 +1,6 @@
 /**
- * Who is signed in. A deployment signs in with Google (Firebase); a local
- * demo signs in by picking a character. The server decides which one via
+ * Who is signed in. A deployment signs in through Firebase (Google, GitHub and
+ * more); a local demo signs in by picking a character. The server decides which one via
  * /juggle-crews/v1/config, and only accepts demo tokens while it runs in demo
  * mode, so this file cannot turn a real deployment into a demo.
  */
@@ -56,7 +56,19 @@ export function watch(callback: (signedIn: boolean, uid?: string) => void) {
     callback(Boolean(token), demoUid(token));
     return () => listeners.delete(callback);
   }
-  return firebase.watchUser(callback);
+  return firebase.watchUser(callback, (email) => pendingListeners.forEach((l) => l(email)));
+}
+
+const pendingListeners = new Set<(email: string | null) => void>();
+/**
+ * Signed in to Firebase with an address that is not verified yet: the server
+ * refuses such tokens, so the app asks the person to confirm the mail first.
+ */
+export function watchPending(callback: (email: string | null) => void) {
+  pendingListeners.add(callback);
+  return () => {
+    pendingListeners.delete(callback);
+  };
 }
 
 export async function signInAsDemo(user: string) {
@@ -71,9 +83,20 @@ export async function signInAsDemo(user: string) {
   listeners.forEach((l) => l(true, demoUid(token)));
 }
 
-export async function signInWithGoogle() {
-  await firebase.login();
+export type ProviderId = firebase.ProviderId;
+
+export async function signInWith(id: ProviderId) {
+  await firebase.login(id);
 }
+
+export const signInWithEmail = firebase.loginWithEmail;
+export const createAccount = firebase.createAccount;
+export const resetPassword = firebase.resetPassword;
+export const sendLoginLink = firebase.sendLoginLink;
+export const completeLoginLink = firebase.completeLoginLink;
+export const resendVerification = firebase.resendVerification;
+export const recheckVerification = firebase.recheckVerification;
+export const explainSignInError = firebase.explain;
 
 export async function signOut() {
   if (mode === 'demo') {

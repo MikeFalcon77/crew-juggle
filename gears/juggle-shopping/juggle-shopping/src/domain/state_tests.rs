@@ -455,6 +455,37 @@ fn a_unit_counts_only_as_a_whole_word() {
     assert!(state.list[0].done);
 }
 #[test]
+fn spelled_out_units_count_as_their_unit() {
+    // Two 1 l bottles: enough for "2 liters" in any spelling, not for 3 l or for grams.
+    for (wanted, completed) in [
+        ("2 liters", true),
+        ("2 litres", true),
+        ("2 литра", true),
+        ("2000 milliliters", true),
+        ("3 liters", false),
+        ("500 grams", false),
+    ] {
+        let mut state = State::default();
+        state
+            .apply(
+                &Action::Add {
+                    items: vec![NewItem {
+                        id: Uuid::new_v4(),
+                        name: "Milk".into(),
+                        quantity: wanted.into(),
+                    }],
+                },
+                "Pip",
+            )
+            .unwrap();
+        let mut receipt = draft();
+        receipt.eligible = state.list.clone();
+        state.receipts.push(receipt);
+        state.finish_receipt(0, extracted(338), ZONE).unwrap();
+        assert_eq!(state.list[0].done, completed, "{wanted}");
+    }
+}
+#[test]
 fn translated_manual_alias_reuses_the_existing_product_type() {
     let mut state = State::default();
     state

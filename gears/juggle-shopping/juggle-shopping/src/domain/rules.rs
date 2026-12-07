@@ -74,14 +74,45 @@ pub(super) fn quantity_fulfilled(list: &ListItem, items: &[ReceiptItem]) -> bool
     }
     static QUANTITY: std::sync::LazyLock<regex::Regex> = std::sync::LazyLock::new(|| {
         // A unit counts only as a whole word: "2 gallons" is 2 pieces, not 2 grams.
-        regex::Regex::new(r"(?i)(\d+(?:[.,]\d+)?)\s*(?:(кг|kg|мл|ml|л|l|г|g|шт\.?|бр\.?|pcs?\.?|packs?|уп\.?|пачк[аи]?|бут\.?)(?:[^\p{L}]|$))?").expect("constant quantity regex")
+        // Spelled-out units ("1 liter", "2 литра", "500 grams") count as their unit.
+        regex::Regex::new(concat!(
+            r"(?i)(\d+(?:[.,]\d+)?)\s*(?:(",
+            r"kilograms?|kilos?|килограмм(?:а|ов)?|кило|кг|kg|",
+            r"grams?|грамм(?:а|ов)?|г|g|",
+            r"millilit(?:er|re)s?|миллилитр(?:а|ов)?|мл|ml|",
+            r"lit(?:er|re)s?|литр(?:а|ов)?|л|l|",
+            r"шт\.?|бр\.?|pcs?\.?|packs?|уп\.?|пачк[аи]?|бут\.?",
+            r")(?:[^\p{L}]|$))?",
+        ))
+        .expect("constant quantity regex")
     });
     fn unit(value: &str) -> (&'static str, f64) {
         match value.trim_end_matches('.').to_lowercase().as_str() {
-            "кг" | "kg" => ("mass", 1000.),
-            "г" | "g" => ("mass", 1.),
-            "л" | "l" => ("volume", 1000.),
-            "мл" | "ml" => ("volume", 1.),
+            "кг"
+            | "kg"
+            | "kilo"
+            | "kilos"
+            | "kilogram"
+            | "kilograms"
+            | "кило"
+            | "килограмм"
+            | "килограмма"
+            | "килограммов" => ("mass", 1000.),
+            "г" | "g" | "gram" | "grams" | "грамм" | "грамма" | "граммов" => {
+                ("mass", 1.)
+            }
+            "л" | "l" | "liter" | "liters" | "litre" | "litres" | "литр" | "литра" | "литров" => {
+                ("volume", 1000.)
+            }
+            "мл"
+            | "ml"
+            | "milliliter"
+            | "milliliters"
+            | "millilitre"
+            | "millilitres"
+            | "миллилитр"
+            | "миллилитра"
+            | "миллилитров" => ("volume", 1.),
             "шт" | "бр" | "pc" | "pcs" | "" => ("piece", 1.),
             "уп" | "пачка" | "пачки" | "пачк" | "бут" | "pack" | "packs" => {
                 ("pack", 1.)

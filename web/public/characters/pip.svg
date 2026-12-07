@@ -1,30 +1,37 @@
+<!-- Pip, Flat 4B: orange hoodie, phone always in hand. Flat pictogram, no outlines. -->
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="Pip">
-  <rect width="64" height="64" rx="32" fill="#cfe9ff" />
-  <path d="M14 64c1-13 8-20 18-20s17 7 18 20z" fill="#3a86ff" />
-  <rect
-    x="38"
-    y="44"
-    width="13"
-    height="16"
-    rx="2"
-    fill="#ffffff"
-    stroke="#264653"
-    stroke-width="1.5"
-  />
-  <path d="M41 49h7M41 53h7M41 57h4" stroke="#3a86ff" stroke-width="1.6" stroke-linecap="round" />
-  <circle cx="32" cy="29" r="14" fill="#ffd9c2" />
-  <path d="M18 27c0-9 6-14 14-14s14 5 14 13c-5-4-13-5-28 1z" fill="#6b4226" />
-  <circle cx="26.5" cy="30" r="4.6" fill="#ffffff" stroke="#264653" stroke-width="1.8" />
-  <circle cx="37.5" cy="30" r="4.6" fill="#ffffff" stroke="#264653" stroke-width="1.8" />
-  <path d="M31.1 30h1.8" stroke="#264653" stroke-width="1.8" />
-  <circle cx="26.5" cy="30.5" r="1.5" fill="#264653" />
-  <circle cx="37.5" cy="30.5" r="1.5" fill="#264653" />
-  <path
-    d="M28.5 37.5q3.5-1.8 7 0"
-    stroke="#264653"
-    stroke-width="1.6"
-    fill="none"
-    stroke-linecap="round"
-  />
-  <path d="M45 20q2 3 0 5" stroke="#3a86ff" stroke-width="1.6" fill="none" stroke-linecap="round" />
+  <defs>
+    <pattern
+      id="crew"
+      width="7"
+      height="7"
+      patternUnits="userSpaceOnUse"
+      patternTransform="rotate(45)"
+    >
+      <rect width="7" height="7" fill="#fde6d2" />
+      <rect width="2.5" height="7" fill="#f9d3b3" />
+    </pattern>
+    <clipPath id="round"><circle cx="32" cy="32" r="32" /></clipPath>
+  </defs>
+  <g clip-path="url(#round)">
+    <rect width="64" height="64" fill="url(#crew)" />
+    <path d="M15 47c0-18 7-31 17-31s17 13 17 31z" fill="#d9722a" />
+    <path d="M9 64c1-15 10-22 23-22s22 7 23 22z" fill="#f28c38" />
+    <path d="M29 44v7M35 44v7" stroke="#fde6d2" stroke-width="1.6" stroke-linecap="round" />
+    <circle cx="32" cy="30" r="12" fill="#f2c9a5" />
+    <path d="M20 28c0-8 5-12.5 12-12.5s12 4.5 12 11.5c-4-3-9-4-13-3s-7 2-11 4z" fill="#6b4226" />
+    <path d="M25.5 27h4M34.5 27h4" stroke="#1f2a37" stroke-width="1.4" stroke-linecap="round" />
+    <circle cx="27.5" cy="31" r="1.6" fill="#1f2a37" />
+    <circle cx="36.5" cy="31" r="1.6" fill="#1f2a37" />
+    <path
+      d="M29 36q3 2 6 0"
+      stroke="#1f2a37"
+      stroke-width="1.6"
+      fill="none"
+      stroke-linecap="round"
+    />
+    <rect x="40" y="44" width="9.5" height="15" rx="2" fill="#1f2a37" />
+    <rect x="41.6" y="46" width="6.3" height="9.5" rx="1" fill="#dbeafe" />
+    <ellipse cx="44.8" cy="58.5" rx="5" ry="3.2" fill="#f2c9a5" />
+  </g>
 </svg>
