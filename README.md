@@ -14,7 +14,7 @@ It is an open-source example app built in Rust on [Constructor Gears](https://gi
 docker compose up
 ```
 
-Any of these engines works: Docker (Docker Desktop or Docker Engine), Kiri (`kiri compose up`) or Podman (`podman compose up`). Not sure what you have? Run `./install.sh` (Windows: `.\install.ps1`); see [Check your machine](#check-your-machine).
+Any of these engines works: Docker (Docker Desktop or Docker Engine), Kiri (`kiri compose up`) or Podman (`podman compose up`). Not sure what you have? Run `./install.sh` (Windows: `powershell -ExecutionPolicy Bypass -File .\install.ps1`); see [Check your machine](#check-your-machine).
 
 Open <http://localhost:8080> and pick a character:
 
@@ -56,7 +56,7 @@ What they check:
 | Profile | Checks |
 |---|---|
 | always | A container engine that answers: Kiri, Docker (Docker Desktop, Docker Engine or any `docker context`) or Podman; Compose v2 (`kiri compose`, `docker compose`, `podman compose`); BuildKit; memory for containers (4 GiB+); free disk (10 GiB+); port 8080 |
-| `--dev` / `-Dev` | git, GNU make, a C toolchain (Xcode Command Line Tools, gcc/clang, or MSVC Build Tools), cmake, rustup and the toolchain of `rust-toolchain.toml`, `protoc` with its well-known types, Node 24+ and npm, Python 3.9+ with `venv`, and a `docker` CLI for `make e2e` |
+| `--dev` / `-Dev` | git, GNU make, a C toolchain (Xcode Command Line Tools, gcc/clang, or MSVC Build Tools), cmake, rustup and the toolchain of `rust-toolchain.toml`, `protoc` with its well-known types, Node 24+ and npm, Python 3.9+ with `venv`, a `docker` CLI for `make e2e`, and an engine socket that testcontainers finds for `make test-integration` (it ignores docker contexts; set `DOCKER_HOST` otherwise) |
 
 Options:
 

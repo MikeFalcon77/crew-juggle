@@ -4,7 +4,7 @@ Thanks for wanting to help. crew-juggle is small on purpose, so most changes tou
 
 ## Get it running
 
-Follow [Develop](README.md#develop) in the README; `make setup` (or `./install.sh --dev --install`) installs the tools that are missing. Before opening a pull request, run what CI runs:
+Follow [Develop](README.md#develop) in the README; `./install.sh --dev --install` installs the tools that are missing (later, with make in place, `make setup` does the same; Windows: `install.ps1 -Dev -Install`). Before opening a pull request, run what CI runs:
 
 ```bash
 make ci

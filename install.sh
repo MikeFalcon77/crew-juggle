@@ -119,16 +119,25 @@ ver_ge() {
 }
 
 # with_timeout SECONDS CMD...: a hung engine socket must not hang the script.
+# Output goes through temp files: a child the command forks (a compose
+# provider, a wrapper script) could otherwise hold $(...) open after the kill.
 with_timeout() {
 	secs=$1; shift
-	"$@" &
+	wt_out=$(mktemp 2>/dev/null || mktemp -t cj); wt_err=$(mktemp 2>/dev/null || mktemp -t cj)
+	"$@" >"$wt_out" 2>"$wt_err" </dev/null &
 	cmd_pid=$!
 	(sleep "$secs"; kill "$cmd_pid" 2>/dev/null) >/dev/null 2>&1 &
 	watch_pid=$!
 	wait "$cmd_pid"; rc=$?
 	kill "$watch_pid" 2>/dev/null; wait "$watch_pid" 2>/dev/null
+	cat "$wt_out"; cat "$wt_err" >&2
+	rm -f "$wt_out" "$wt_err"
 	return $rc
 }
+
+# rustup reads rust-toolchain.toml in this folder and would install the pinned
+# toolchain on any call: query it from / and with auto-install off.
+rustup_q() { (cd / && RUSTUP_AUTO_INSTALL=0 rustup "$@"); }
 
 # -------- Platform --------
 
@@ -209,8 +218,8 @@ pkgs_for() {
 	apt-get:venv) echo "python3-venv" ;;
 	apt-get:node) echo "nodejs npm" ;;
 	apt-get:curl) echo "curl ca-certificates" ;;
-	apt-get:docker) echo "docker.io docker-compose-v2|docker-compose-plugin docker-buildx|docker-buildx-plugin" ;;
-	apt-get:compose) echo "docker-compose-v2|docker-compose-plugin" ;;
+	apt-get:docker) echo "docker.io docker-compose-v2|docker-compose-plugin|docker-compose docker-buildx|docker-buildx-plugin" ;;
+	apt-get:compose) echo "docker-compose-v2|docker-compose-plugin|docker-compose" ;;
 	apt-get:buildx) echo "docker-buildx|docker-buildx-plugin" ;;
 	apt-get:podman) echo "podman podman-compose|docker-compose-v2" ;;
 
@@ -273,7 +282,7 @@ pm_install_cmd() {
 	brew) echo "brew install" ;;
 	apt-get) echo "${SUDO}apt-get install -y" ;;
 	dnf) echo "${SUDO}dnf install -y" ;;
-	pacman) echo "${SUDO}pacman -S --needed --noconfirm" ;;
+	pacman) echo "${SUDO}pacman -Syu --needed --noconfirm" ;;
 	zypper) echo "${SUDO}zypper --non-interactive install" ;;
 	apk) echo "${SUDO}apk add" ;;
 	esac
@@ -410,6 +419,12 @@ probe_docker() {
 		reason=$(printf '%s\n' "$out" | grep -v '^[[:space:]]*$' | tail -n 1)
 		if printf '%s' "$out" | grep -qi 'permission denied'; then
 			E_PROBLEM="docker cannot reach the daemon: permission denied"; E_KEY=docker-group
+			# Already in the group (id -nG USER reads the group database), only
+			# this login does not have it yet.
+			if id -nG "$(id -un)" 2>/dev/null | tr ' ' '\n' | grep -qx docker; then
+				E_PROBLEM="$E_PROBLEM; you are in the docker group, this login is not yet"
+				E_FIX="log out and in again (or run: newgrp docker)"
+			fi
 		elif [ "$PLATFORM" = linux ] && [ -z "${DOCKER_HOST:-}" ] && [ "${ctx:-default}" = default ]; then
 			E_PROBLEM="the Docker daemon is not running"; E_KEY=docker-start
 			[ -n "$(docker_start_cmd)" ] || E_FIX="start the Docker daemon: ${SUDO}dockerd   (no systemd or OpenRC here)"
@@ -519,15 +534,9 @@ check_engine() {
 
 	if [ "$ENGINE_OK" = 0 ]; then
 		if [ "$found" = 1 ]; then
-			if [ -n "$B_KEY" ]; then
-				if [ -n "$B_FIX" ]; then
-					N_MISS=$((N_MISS + 1)); line "$C_MISS" miss "$B_PART" "$B_PROBLEM"; fixline "$B_FIX"; want "$B_KEY"
-				else
-					miss "$B_PART" "$B_PROBLEM" "$B_KEY"
-				fi
-			else
-				miss_manual "$B_PART" "$B_PROBLEM" "$B_FIX"
-			fi
+			# A probe that names its own fix knows --install cannot do it.
+			if [ -n "$B_FIX" ]; then miss_manual "$B_PART" "$B_PROBLEM" "$B_FIX"
+			else miss "$B_PART" "$B_PROBLEM" "$B_KEY"; fi
 		else
 			engine_missing
 		fi
@@ -618,9 +627,9 @@ check_dev() {
 	# Rust
 	if ! has rustup && [ -x "$HOME/.cargo/bin/rustup" ]; then PATH="$HOME/.cargo/bin:$PATH"; export PATH; RUSTUP_NOT_ON_PATH=1; fi
 	if has rustup; then
-		ok rustup "$(rustup --version 2>/dev/null | version_of)"
+		ok rustup "$(rustup_q --version 2>/dev/null | version_of)"
 		[ -n "${RUSTUP_NOT_ON_PATH:-}" ] && warn_manual "cargo on PATH" "$HOME/.cargo/bin is not on PATH" ". \"\$HOME/.cargo/env\"   (add it to your shell profile)"
-		if rustup toolchain list 2>/dev/null | grep -q "^$RUST_CHANNEL"; then
+		if rustup_q toolchain list 2>/dev/null | awk -v t="$RUST_CHANNEL-" 'index($0, t) == 1 { f = 1 } END { exit !f }'; then
 			ok "Rust $RUST_CHANNEL" "installed (rust-toolchain.toml)"
 		else
 			miss "Rust $RUST_CHANNEL" "the toolchain of rust-toolchain.toml is not installed" toolchain
@@ -668,14 +677,33 @@ check_dev() {
 		miss python3 "not installed (the e2e suites need it)" python
 	fi
 
-	# make e2e and the PostgreSQL tests call `docker` directly.
-	if [ "$ENGINE_OK" = 1 ] && [ "$ENGINE_USED" != docker ]; then
-		if has docker && with_timeout 20 docker info >/dev/null 2>&1; then
-			ok "docker CLI" "reaches an engine (make e2e and test-integration use it)"
+	# make e2e calls the docker CLI. make test-integration uses testcontainers,
+	# which ignores docker contexts: it takes DOCKER_HOST or a default socket.
+	if [ "$ENGINE_OK" = 1 ]; then
+		if [ "$ENGINE_USED" = docker ] || { has docker && with_timeout 20 docker info >/dev/null 2>&1; }; then
+			ok "docker CLI" "reaches an engine (make e2e uses it)"
 		elif [ "$ENGINE_USED" = podman ]; then
-			warn_manual "docker CLI" "make e2e and test-integration call docker" "install podman-docker (Linux) or alias docker=podman, and set DOCKER_HOST to the podman socket"
+			warn_manual "docker CLI" "make e2e calls docker" "install podman-docker (Linux) or the docker CLI pointed at Podman's socket"
 		else
-			warn_manual "docker CLI" "make e2e and test-integration call docker" "kiri setup --use   (puts Kiri's docker on PATH and selects its context)"
+			warn_manual "docker CLI" "make e2e calls docker" "kiri setup --use   (puts Kiri's docker on PATH and selects its context)"
+		fi
+		sock=
+		for s_ in /var/run/docker.sock "$HOME/.docker/run/docker.sock" "$HOME/.docker/desktop/docker.sock"; do
+			if [ -S "$s_" ]; then sock=$s_; break; fi
+		done
+		if [ -n "${DOCKER_HOST:-}" ]; then
+			ok testcontainers "DOCKER_HOST=$DOCKER_HOST (make test-integration)"
+		elif [ -n "$sock" ]; then
+			ok testcontainers "$sock (make test-integration)"
+		else
+			ep=
+			if [ "$ENGINE_USED" = podman ]; then
+				ep=$(with_timeout 15 podman info --format '{{.Host.RemoteSocket.Path}}' 2>/dev/null)
+				case "$ep" in /*) ep="unix://$ep" ;; esac
+			elif has docker; then
+				ep=$(with_timeout 15 docker context inspect --format '{{.Endpoints.docker.Host}}' 2>/dev/null)
+			fi
+			warn_manual testcontainers "make test-integration finds no Docker socket (it ignores docker contexts)" "export DOCKER_HOST=${ep:-<your engine socket>}"
 		fi
 	fi
 }
@@ -695,18 +723,34 @@ pkg_available() {
 	esac
 }
 
-# Pick the first available package of each a|b group.
+# Whether the package lists are there to say what is available.
+pkg_lists_ready() {
+	case "$PM" in
+	apt-get) ls /var/lib/apt/lists/*_Packages* >/dev/null 2>&1 ;;
+	*) return 0 ;;
+	esac
+}
+
+# resolve_pkgs GROUPS sets RESOLVED to the first available package of each a|b
+# group; a group with no available package is left out and named in SKIPPED.
 resolve_pkgs() {
-	out=
+	out=; SKIPPED=
 	for group in $1; do
-		pick=
-		for cand in $(echo "$group" | tr '|' ' '); do
-			if pkg_available "$cand"; then pick=$cand; break; fi
-		done
-		[ -n "$pick" ] || pick=${group%%|*}
-		out="$out $pick"
+		case "$group" in
+		*"|"*)
+			pick=
+			for cand in $(echo "$group" | tr '|' ' '); do
+				if pkg_available "$cand"; then pick=$cand; break; fi
+			done
+			if [ -z "$pick" ]; then
+				if pkg_lists_ready; then SKIPPED="$SKIPPED $group"; continue; fi
+				pick=${group%%|*}
+			fi
+			out="$out $pick" ;;
+		*) out="$out $group" ;;
+		esac
 	done
-	echo "$out"
+	RESOLVED=$(echo "$out" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ' | sed 's/ *$//')
 }
 
 # Node major the package manager would install, or empty.
@@ -722,7 +766,7 @@ pm_node_major() {
 
 confirm() {
 	[ "$YES" = 1 ] && return 0
-	if [ ! -r /dev/tty ]; then
+	if ! (: </dev/tty) 2>/dev/null; then
 		echo "Not run: no terminal to ask on. Run again with --yes to install without asking." >&2
 		return 1
 	fi
@@ -749,11 +793,13 @@ run_install() {
 		return 1
 	fi
 
-	# Build the list of commands.
+	# The steps, one per line. "@pkgs GROUPS" installs packages (a|b: the first
+	# one this system has, picked after the package lists are refreshed);
+	# "@wait-docker" waits for Docker Desktop to answer. Anything else is a command.
 	CMDS=""
 	add() { CMDS="$CMDS$1
 "; }
-	pkgs=""
+	dev_pkgs=""; engine_pkgs=""
 	need_curl=0; rust_after=0; node_source=0; post=""
 	for k in $keys; do
 		case "$k" in
@@ -766,42 +812,49 @@ run_install() {
 			case "$(node_plan)" in
 			nodesource) node_source=1; has curl || need_curl=1 ;;
 			manual) manual "$(node_manual_hint)" ;;
-			*) pkgs="$pkgs $(pkgs_for node)" ;;
+			*) dev_pkgs="$dev_pkgs $(pkgs_for node)" ;;
 			esac ;;
 		docker)
-			if [ "$PM" = brew ]; then add "brew install --cask docker"; post="$post docker-start"
-			else pkgs="$pkgs $(pkgs_for docker)"; post="$post docker-start"; fi ;;
-		*) pkgs="$pkgs $(pkgs_for "$k")" ;;
+			if [ "$PM" = brew ]; then add "brew install --cask docker"
+			else engine_pkgs="$engine_pkgs $(pkgs_for docker)"; fi
+			post="$post docker-start"
+			# Linux: let this user reach the new daemon without sudo.
+			[ "$PLATFORM" = linux ] && [ -n "$SUDO" ] && post="$post docker-group" ;;
+		podman)
+			engine_pkgs="$engine_pkgs $(pkgs_for podman)"
+			[ "$PLATFORM" = macos ] && post="$post podman-machine" ;;
+		compose | buildx) engine_pkgs="$engine_pkgs $(pkgs_for "$k")" ;;
+		*) dev_pkgs="$dev_pkgs $(pkgs_for "$k")" ;;
 		esac
 	done
-	[ "$need_curl" = 1 ] && pkgs="$(pkgs_for curl) $pkgs"
-	# Packages first: rustup and NodeSource need curl.
+	[ "$need_curl" = 1 ] && dev_pkgs="$(pkgs_for curl) $dev_pkgs"
+
 	pre=""
-	if [ -n "$(echo "$pkgs" | tr -d ' ')" ] || [ "$node_source" = 1 ]; then
+	if [ -n "$(echo "$dev_pkgs$engine_pkgs" | tr -d ' ')" ] || [ "$node_source" = 1 ]; then
 		case "$PM" in
 		apt-get) pre="${SUDO}apt-get update" ;;
 		apk) pre="${SUDO}apk update" ;;
 		esac
 	fi
-	if [ -n "$(echo "$pkgs" | tr -d ' ')" ]; then
-		# Fresh package lists resolve the a|b alternatives better. Refreshed
-		# before asking only when that needs no password.
-		if [ -n "$pre" ] && { [ -z "$SUDO" ] || sudo -n true 2>/dev/null; }; then run_now "$pre" quiet; fi
-		resolved=$(resolve_pkgs "$pkgs" | tr ' ' '\n' | awk 'NF && !seen[$0]++' | tr '\n' ' ')
-		CMDS="$(pm_install_cmd) $resolved
-$CMDS"
-	fi
-	[ -n "$pre" ] && CMDS="$pre
-$CMDS"
+	head=""
+	[ -n "$pre" ] && head="$pre
+"
+	# Separate commands: a package the engine needs and this system lacks must
+	# not stop the development tools from installing, and the other way round.
+	[ -n "$(echo "$dev_pkgs" | tr -d ' ')" ] && head="$head@pkgs $dev_pkgs
+"
+	[ -n "$(echo "$engine_pkgs" | tr -d ' ')" ] && head="$head@pkgs $engine_pkgs
+"
+	CMDS="$head$CMDS"
 	[ "$node_source" = 1 ] && add "$(node_source_cmd)"
 	if [ "$rust_after" = 1 ]; then
 		if has rustup || [ -x "$HOME/.cargo/bin/rustup" ]; then add "rustup toolchain install"
 		else add "$RUSTUP_SH"; add "\$HOME/.cargo/bin/rustup toolchain install"; fi
 	fi
-	for p in $post; do
+	for p in $(echo "$post" | tr ' ' '\n' | awk 'NF && !seen[$0]++'); do
 		case "$p" in
 		docker-start)
-			if [ "$PLATFORM" = macos ]; then add "open -a Docker"
+			if [ "$PLATFORM" = macos ]; then add "open -a Docker"; add "@wait-docker"
 			elif [ -n "$(docker_start_cmd)" ]; then add "$(docker_start_cmd)"
 			else manual "start the Docker daemon: ${SUDO}dockerd   (no systemd or OpenRC here)"; fi ;;
 		docker-group) add "${SUDO}usermod -aG docker $(id -un)" ;;
@@ -815,7 +868,15 @@ $CMDS"
 		return 3
 	fi
 	echo "  These commands will run:"
-	printf '%s' "$CMDS" | sed '/^$/d; s/^/    /'
+	printf '%s' "$CMDS" | while IFS= read -r c; do
+		case "$c" in
+		'') ;;
+		@pkgs*) echo "    $(pm_install_cmd)$(echo "${c#@pkgs}" | tr -s ' ')" ;;
+		@wait-docker) echo "    (wait until Docker Desktop answers)" ;;
+		*) echo "    $c" ;;
+		esac
+	done
+	if printf '%s' "$CMDS" | grep '^@pkgs' | grep -q '|'; then echo "  (a|b: the first of them this system has)"; fi
 	[ -n "$MANUAL_STEPS" ] && { echo "  Not done by --install (do it yourself):"; printf '%s' "$MANUAL_STEPS" | sed '/^$/d; s/^/    /'; }
 	confirm "  Run them?" || { echo "  Nothing installed."; return 3; }
 
@@ -825,7 +886,17 @@ $CMDS"
 '
 	for c in $CMDS; do
 		IFS=$old_ifs
-		run_now "$c" || failed=1
+		case "$c" in
+		@pkgs*)
+			resolve_pkgs "${c#@pkgs}"; list=$RESOLVED
+			if [ -n "$SKIPPED" ]; then
+				for g in $SKIPPED; do printf '%s  skipped: no package %s here%s\n' "$C_WARN" "$(echo "$g" | sed 's/|/ or /g')" "$C_OFF"; done
+				failed=1
+			fi
+			[ -n "$list" ] && { run_now "$(pm_install_cmd) $list" || failed=1; } ;;
+		@wait-docker) wait_for_docker || failed=1 ;;
+		*) run_now "$c" || failed=1 ;;
+		esac
 		IFS='
 '
 	done
@@ -834,8 +905,18 @@ $CMDS"
 	return $failed
 }
 
+wait_for_docker() {
+	printf '%s$ (waiting up to 2 minutes for Docker Desktop)%s\n' "$C_DIM" "$C_OFF"
+	i=0
+	while [ $i -lt 120 ]; do
+		has docker && docker info >/dev/null 2>&1 && return 0
+		sleep 3; i=$((i + 3))
+	done
+	echo "  Docker Desktop did not answer yet; finish its first-start dialog, then run ./install.sh again."
+	return 1
+}
+
 run_now() {
-	if [ "${2:-}" = quiet ]; then sh -c "$1" >/dev/null 2>&1; return; fi
 	printf '%s$ %s%s\n' "$C_DIM" "$1" "$C_OFF"
 	sh -c "$1"
 	rc=$?

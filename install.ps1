@@ -9,12 +9,16 @@
 # context), Podman. Windows PowerShell 5.1 and PowerShell 7. Keep this file
 # ASCII: Windows PowerShell 5.1 reads a file without a BOM as ANSI.
 
+[CmdletBinding(PositionalBinding = $false)]
 param(
     [switch]$Dev,
     [switch]$Install,
     [switch]$Yes,
     [string]$Engine = 'auto',
-    [switch]$Help
+    [switch]$Help,
+    # Anything else: --help, -h or an unknown option (exit 2, not PowerShell's 1).
+    [Parameter(ValueFromRemainingArguments = $true)]
+    [string[]]$Rest
 )
 
 $ErrorActionPreference = 'Continue'
@@ -37,6 +41,12 @@ something is missing, 2 for a usage error. NO_COLOR=1 turns colours off.
 '@
 }
 
+if ($Rest) {
+    if (@('--help', '-h', '/?', '-?') -contains $Rest[0]) { Show-Usage; exit 0 }
+    [Console]::Error.WriteLine("Unknown option: $($Rest -join ' ')")
+    Show-Usage
+    exit 2
+}
 if ($Help) { Show-Usage; exit 0 }
 if (@('auto', 'docker', 'kiri', 'podman') -notcontains $Engine) {
     [Console]::Error.WriteLine("-Engine must be auto, docker, kiri or podman, not '$Engine'")
@@ -127,9 +137,12 @@ function Find-Tool([string]$Name) {
 }
 
 # Run a program with a time limit; returns @{ Code; Out } (stdout and stderr together).
-function Invoke-Tool([string]$Path, [string[]]$ArgList, [int]$TimeoutSec = 30) {
+function Invoke-Tool([string]$Path, [string[]]$ArgList, [int]$TimeoutSec = 30, [string]$WorkDir = $ScriptDir) {
     $psi = New-Object System.Diagnostics.ProcessStartInfo
-    $quoted = ($ArgList | ForEach-Object { if ($_ -match '[\s"]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
+    $psi.WorkingDirectory = $WorkDir
+    # Quote what has spaces, quotes or cmd.exe metacharacters (a .cmd shim
+    # would otherwise read the | of --format '{{.A}}|{{.B}}' as a pipe).
+    $quoted = ($ArgList | ForEach-Object { if ($_ -match '[\s"|&<>^]') { '"' + ($_ -replace '"', '\"') + '"' } else { $_ } }) -join ' '
     if ($Path -match '\.(cmd|bat)$') {
         $psi.FileName = $env:ComSpec
         $psi.Arguments = '/d /c ""' + $Path + '" ' + $quoted + '"'
@@ -162,15 +175,17 @@ function Get-Version([string]$Text) {
     return ''
 }
 
-function Test-VersionGe([string]$A, [string]$B) {
-    $x = $A.Split('.'); $y = $B.Split('.')
+# Names differ from the parameters on purpose: PowerShell variable names
+# ignore case, so $a would be the [string] parameter $A.
+function Test-VersionGe([string]$Left, [string]$Right) {
+    $x = $Left.Split('.'); $y = $Right.Split('.')
     $n = [Math]::Max($x.Length, $y.Length)
     for ($i = 0; $i -lt $n; $i++) {
-        $a = 0; $b = 0
-        if ($i -lt $x.Length) { [void][int]::TryParse($x[$i], [ref]$a) }
-        if ($i -lt $y.Length) { [void][int]::TryParse($y[$i], [ref]$b) }
-        if ($a -gt $b) { return $true }
-        if ($a -lt $b) { return $false }
+        [int]$xi = 0; [int]$yi = 0
+        if ($i -lt $x.Length) { [void][int]::TryParse($x[$i], [ref]$xi) }
+        if ($i -lt $y.Length) { [void][int]::TryParse($y[$i], [ref]$yi) }
+        if ($xi -gt $yi) { return $true }
+        if ($xi -lt $yi) { return $false }
     }
     return $true
 }
@@ -206,7 +221,6 @@ function Get-Fix([string]$Key) {
         'toolchain'      { return 'rustup toolchain install   (in this folder; reads rust-toolchain.toml)' }
         'docker-start'   { return "start Docker Desktop: & '$DockerDesktopExe'" }
         'podman-machine' { return 'podman machine init; podman machine start' }
-        'venv'           { return 'reinstall Python with its standard library: ' + (Get-WingetCmd $WingetIds['python']) }
     }
     if ($WingetIds.ContainsKey($Key)) {
         if ($IsWin) { return (Get-WingetCmd $WingetIds[$Key]) }
@@ -378,13 +392,9 @@ function Check-Engine {
     }
     if (-not $script:EngineOk) {
         if ($broken) {
-            if ($broken.Key -and -not $broken.Fix) {
-                Miss $broken.Part $broken.Problem $broken.Key
-            } elseif ($broken.Key) {
-                $script:NMiss++; Write-Item miss $broken.Part $broken.Problem; Write-Fix $broken.Fix; Add-Want $broken.Key
-            } else {
-                Miss-Manual $broken.Part $broken.Problem $broken.Fix
-            }
+            # A probe that names its own fix knows -Install cannot do it.
+            if ($broken.Fix) { Miss-Manual $broken.Part $broken.Problem $broken.Fix }
+            else { Miss $broken.Part $broken.Problem $broken.Key }
         } else {
             switch ($Engine) {
                 'kiri'   { Miss-Manual 'engine' 'Kiri is not installed' 'install the Kiri app, then run: kiri setup' }
@@ -525,9 +535,15 @@ function Check-Dev {
         if ($rustup) { Warn-Manual 'cargo on PATH' "$cargoBin is not on PATH" 'open a new terminal (rustup adds it to PATH)' }
     }
     if ($rustup) {
-        Ok 'rustup' (Get-Version (Invoke-Tool $rustup @('--version')).Out)
-        $list = (Invoke-Tool $rustup @('toolchain', 'list') 30).Out
-        if ($list -match ('(?m)^' + [regex]::Escape($RustChannel))) { Ok "Rust $RustChannel" 'installed (rust-toolchain.toml)' }
+        # rustup reads rust-toolchain.toml in this folder and would install the
+        # pinned toolchain on any call: ask it from the temp folder, auto-install off.
+        $oldAuto = $env:RUSTUP_AUTO_INSTALL
+        $env:RUSTUP_AUTO_INSTALL = '0'
+        $tmpDir = [IO.Path]::GetTempPath()
+        Ok 'rustup' (Get-Version (Invoke-Tool $rustup @('--version') 30 $tmpDir).Out)
+        $list = (Invoke-Tool $rustup @('toolchain', 'list') 30 $tmpDir).Out
+        $env:RUSTUP_AUTO_INSTALL = $oldAuto
+        if ($list -match ('(?m)^' + [regex]::Escape($RustChannel) + '-')) { Ok "Rust $RustChannel" 'installed (rust-toolchain.toml)' }
         else { Miss "Rust $RustChannel" 'the toolchain of rust-toolchain.toml is not installed' 'toolchain' }
     } elseif (Find-Tool 'cargo') {
         Miss 'rustup' "cargo is there, but without rustup; the project pins Rust $RustChannel" 'rust'
@@ -546,7 +562,7 @@ function Check-Dev {
         $res = Invoke-Tool $protoc @("-I$tmp", "--descriptor_set_out=$(Join-Path $tmp 't.pb')", $proto) 30
         Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
         if ($res.Code -eq 0) { Ok 'protoc' "$pv, with the well-known types" }
-        else { Miss 'protoc' "protoc $pv cannot find google/protobuf/*.proto (the well-known types; keep protoc's include folder next to its bin folder)" 'protoc' }
+        else { Miss-Manual 'protoc' "protoc $pv cannot find google/protobuf/*.proto (the well-known types)" "use the protoc-*-win64.zip of https://github.com/protocolbuffers/protobuf/releases, unpacked whole: bin\protoc.exe needs the include folder next to bin" }
     } else {
         Miss 'protoc' 'not installed (gears crates compile .proto files)' 'protoc'
     }
@@ -568,7 +584,7 @@ function Check-Dev {
         if (Test-VersionGe $py.Version $PythonMin) { Ok 'python' "$($py.Version) ($($py.Name))" }
         else { Miss 'python' "$($py.Version); the e2e suites need Python $PythonMin+" 'python' }
         $venv = Invoke-Tool $py.Path ($py.Pre + @('-c', 'import venv, ensurepip')) 30
-        if ($venv.Code -eq 0) { Ok 'python venv' 'works' } else { Miss 'python venv' 'python -m venv will fail (no ensurepip)' 'venv' }
+        if ($venv.Code -eq 0) { Ok 'python venv' 'works' } else { Miss-Manual 'python venv' 'python -m venv will fail (no ensurepip)' 'repair or reinstall Python from python.org with pip and the standard library' }
         if ($IsWin -and -not (Find-Tool 'python3')) {
             Write-Note 'make calls python3; on Windows pass the name: make e2e PYTHON=python'
         }
@@ -576,15 +592,29 @@ function Check-Dev {
         Miss 'python' 'not installed (the e2e suites need it)' 'python'
     }
 
-    # make e2e and the PostgreSQL tests call `docker` directly.
-    if ($script:EngineOk -and $script:EngineUsed -ne 'docker') {
+    # make e2e calls the docker CLI. make test-integration uses testcontainers,
+    # which ignores docker contexts: it takes DOCKER_HOST or the default endpoint.
+    if ($script:EngineOk) {
         $d = Find-Tool 'docker'
-        if ($d -and (Invoke-Tool $d @('info') 20).Code -eq 0) {
-            Ok 'docker CLI' 'reaches an engine (make e2e and test-integration use it)'
+        if ($script:EngineUsed -eq 'docker' -or ($d -and (Invoke-Tool $d @('info') 20).Code -eq 0)) {
+            Ok 'docker CLI' 'reaches an engine (make e2e uses it)'
         } elseif ($script:EngineUsed -eq 'podman') {
-            Warn-Manual 'docker CLI' 'make e2e and test-integration call docker' 'install the docker CLI and point it at Podman (podman machine inspect shows the pipe)'
+            Warn-Manual 'docker CLI' 'make e2e calls docker' 'install the docker CLI and point it at Podman (podman machine inspect shows the pipe)'
         } else {
-            Warn-Manual 'docker CLI' 'make e2e and test-integration call docker' "kiri setup --use   (puts Kiri's docker on PATH and selects its context)"
+            Warn-Manual 'docker CLI' 'make e2e calls docker' "kiri setup --use   (puts Kiri's docker on PATH and selects its context)"
+        }
+        if ($env:DOCKER_HOST) {
+            Ok 'testcontainers' "DOCKER_HOST=$($env:DOCKER_HOST) (make test-integration)"
+        } else {
+            $ep = ''
+            if ($d) { $ep = First-Line (Invoke-Tool $d @('context', 'inspect', '--format', '{{.Endpoints.docker.Host}}') 15).Out }
+            $defaults = @('npipe:////./pipe/docker_engine', 'unix:///var/run/docker.sock')
+            if ($script:EngineUsed -eq 'docker' -and $defaults -contains $ep) {
+                Ok 'testcontainers' "$ep (make test-integration)"
+            } else {
+                if (-not $ep) { $ep = '<your engine endpoint>' }
+                Warn-Manual 'testcontainers' 'make test-integration may not find the engine (it ignores docker contexts)' "set DOCKER_HOST=$ep"
+            }
         }
     }
 }
@@ -625,7 +655,6 @@ function Invoke-Install {
             'toolchain'      { [void]$cmds.Add(@{ Show = 'rustup toolchain install'; Kind = 'rustup' }) }
             'docker-start'   { [void]$cmds.Add(@{ Show = "start Docker Desktop"; Kind = 'docker-start' }) }
             'podman-machine' { [void]$cmds.Add(@{ Show = 'podman machine init; podman machine start'; Kind = 'podman-machine' }) }
-            'venv'           { [void]$cmds.Add(@{ Show = (Get-WingetCmd $WingetIds['python']); Kind = 'winget'; Id = $WingetIds['python'] }) }
             default {
                 if ($WingetIds.ContainsKey($k)) {
                     $id = $WingetIds[$k]
@@ -729,6 +758,9 @@ Write-Host "  Start the demo:  $($script:ComposeCmd) up   then open http://local
 if ($script:ComposeCmd -ne 'docker compose' -and (Find-Tool 'make')) {
     Write-Host "  With make:       make run COMPOSE=`"$($script:ComposeCmd)`""
 }
-if ($Dev) { Write-Host '  Develop:         make help; make ci runs what CI runs' }
+if ($Dev) {
+    if ($IsWin) { Write-Host '  Develop:         make help; for make ci (e2e uses a POSIX venv), WSL2 with ./install.sh --dev' }
+    else { Write-Host '  Develop:         make help; make ci runs what CI runs' }
+}
 else { Write-Host '  To develop too:  .\install.ps1 -Dev' }
 exit 0
