@@ -14,6 +14,8 @@ It is an open-source example app built in Rust on [Constructor Gears](https://gi
 docker compose up
 ```
 
+Any of these engines works: Docker (Docker Desktop or Docker Engine), Kiri (`kiri compose up`) or Podman (`podman compose up`). Not sure what you have? Run `./install.sh` (Windows: `.\install.ps1`); see [Check your machine](#check-your-machine).
+
 Open <http://localhost:8080> and pick a character:
 
 | Crew | Who | Deal |
@@ -32,6 +34,42 @@ Things to try:
 - Open <http://localhost:8080/docs>: every gear's API, generated from the routes it declares.
 
 Demo data resets whenever the server restarts.
+
+## Check your machine
+
+`install.sh` (macOS, Linux, WSL) and `install.ps1` (Windows) check what crew-juggle needs and print, for each gap, the command that fixes it on your system. They install nothing unless you ask.
+
+```bash
+./install.sh                    # can this machine run the demo?
+./install.sh --dev              # ... and build, test and develop it
+./install.sh --dev --install    # install what is missing (asks first); same as make setup
+```
+
+```powershell
+powershell -ExecutionPolicy Bypass -File .\install.ps1
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Dev
+powershell -ExecutionPolicy Bypass -File .\install.ps1 -Dev -Install
+```
+
+What they check:
+
+| Profile | Checks |
+|---|---|
+| always | A container engine that answers: Kiri, Docker (Docker Desktop, Docker Engine or any `docker context`) or Podman; Compose v2 (`kiri compose`, `docker compose`, `podman compose`); BuildKit; memory for containers (4 GiB+); free disk (10 GiB+); port 8080 |
+| `--dev` / `-Dev` | git, GNU make, a C toolchain (Xcode Command Line Tools, gcc/clang, or MSVC Build Tools), cmake, rustup and the toolchain of `rust-toolchain.toml`, `protoc` with its well-known types, Node 24+ and npm, Python 3.9+ with `venv`, and a `docker` CLI for `make e2e` |
+
+Options:
+
+| `install.sh` | `install.ps1` | What it does |
+|---|---|---|
+| `--dev` | `-Dev` | Also check the development tools |
+| `--install` | `-Install` | Install what is missing: brew (macOS); apt, dnf, pacman, zypper or apk (Linux, with sudo); winget (Windows). Shows the commands and asks first |
+| `--yes` | `-Yes` | Do not ask before installing |
+| `--engine auto\|docker\|kiri\|podman` | `-Engine ...` | Check this engine only. `auto` takes the first that works: Kiri, then Docker, then Podman |
+
+The exit code is 0 when everything required is there (warnings are fine), 1 when something is missing and 2 for a wrong option, so CI and other scripts can use it. `NO_COLOR=1` turns colours off.
+
+A run ends with the command that starts the demo on the engine it found, for example `kiri compose up` or `make run COMPOSE="kiri compose"`. A few things `--install` leaves to you and says so: the Kiri app, the MSVC Build Tools (it prints the `winget` command), Node 24 where the distribution has no package for it, and logging out and in after being added to the `docker` group. On Windows, `make ci` runs most smoothly in WSL2 with `./install.sh --dev`.
 
 ## How it is built
 
@@ -97,11 +135,13 @@ For real users, start with `config/production.yaml` (the image's default) and co
 
 ## Develop
 
-Requirements: Rust (the version in `rust-toolchain.toml`), Node 24+, `protoc`, Docker, Python 3 (for the end-to-end tests), GNU Make.
+Requirements: Rust (the version in `rust-toolchain.toml`), Node 24+, `protoc` with its well-known types, a container engine (Docker, Kiri or Podman), Python 3.9+ (for the end-to-end tests), GNU Make.
+
+`./install.sh --dev` checks all of them, and `make setup` installs what is missing; see [Check your machine](#check-your-machine).
 
 ```bash
 make help        # every target and parameter
-make run         # the demo in Docker, as above
+make run         # the demo, as above (another engine: make run COMPOSE="kiri compose")
 make ci          # everything CI checks: fmt, clippy, tests, deny, dylint, PostgreSQL tests, web, e2e
 ```
 
