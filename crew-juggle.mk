@@ -46,9 +46,20 @@ help.E2E_PORT.text = Port of the server that make e2e starts. Default: $(E2E_POR
 
 # -------- crew-juggle --------
 
-.PHONY: run stop web test-integration e2e e2e-env helm-lint image
+.PHONY: setup check-env run stop web test-integration e2e e2e-env helm-lint image
+
+# Install the development tools that are missing (asks first; Windows: install.ps1)
+## Runs ./install.sh --dev --install: Rust from rust-toolchain.toml, Node, protoc,
+## Python, make, a C compiler and, when none works, a container engine.
+setup:
+	./install.sh --dev --install
+
+# Check the tools for running and developing crew-juggle, install nothing
+check-env:
+	./install.sh --dev
 
 # Start the demo on http://localhost:8080 (Postgres and the app in Docker)
+## Another engine: make run COMPOSE="kiri compose" or COMPOSE="podman compose".
 run:
 	$(call print_target_banner)
 	$(COMPOSE) up -d --build
