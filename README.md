@@ -37,13 +37,26 @@ Demo data resets whenever the server restarts.
 
 ## Check your machine
 
-`install.sh` (macOS, Linux, WSL) and `install.ps1` (Windows) check what crew-juggle needs and print, for each gap, the command that fixes it on your system. They install nothing unless you ask.
+Two scripts check what crew-juggle needs and print, for each gap, the command that fixes it on your system. They install nothing unless you ask. Both end with the command that starts the demo on the engine they found, for example `kiri compose up` or `make run COMPOSE="kiri compose"`.
+
+### macOS, Linux, WSL
 
 ```bash
 ./install.sh                    # can this machine run the demo?
 ./install.sh --dev              # ... and build, test and develop it
-./install.sh --dev --install    # install what is missing (asks first); same as make setup
+./install.sh --dev --install    # install what is missing (asks first); later also: make setup
 ```
+
+| Option | What it does |
+|---|---|
+| `--dev` | Also check the development tools |
+| `--install` | Install what is missing with brew (macOS) or apt, dnf, pacman, zypper or apk (Linux, with sudo). Shows the commands and asks first |
+| `--yes` | Do not ask before installing |
+| `--engine auto\|docker\|kiri\|podman` | Check this engine only. `auto` takes the first that works: Kiri, then Docker, then Podman |
+
+It is plain POSIX sh, so it also runs where bash is missing (`sh ./install.sh` on Alpine). The C toolchain is the Xcode Command Line Tools on macOS and gcc or clang on Linux; Rust comes from rustup.rs, and Node 24 from NodeSource where apt or dnf only have an older one. Left to you, and said so: the Kiri app, Node 24 on distributions with no package for it, starting `dockerd` where there is neither systemd nor OpenRC, and logging out and in after being added to the `docker` group.
+
+### Windows
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\install.ps1
@@ -51,25 +64,23 @@ powershell -ExecutionPolicy Bypass -File .\install.ps1 -Dev
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -Dev -Install
 ```
 
-What they check:
+| Option | What it does |
+|---|---|
+| `-Dev` | Also check the development tools |
+| `-Install` | Install what is missing with winget: Docker Desktop or Podman, Git, make, rustup, cmake, protoc, Node, Python. Shows the commands and asks first |
+| `-Yes` | Do not ask before installing |
+| `-Engine auto\|docker\|kiri\|podman` | Check this engine only, as above |
+
+`-ExecutionPolicy Bypass` lets this one script run without changing the machine's policy; it works in Windows PowerShell 5.1 and PowerShell 7. The C toolchain is the Visual C++ Build Tools: the script finds them with `vswhere` and, if they are missing, prints the `winget` command rather than starting a large install itself. The demo runs fine natively; for `make ci` (POSIX shell recipes, a Python venv in POSIX layout) use WSL2 and `./install.sh --dev` there.
+
+### What is checked
 
 | Profile | Checks |
 |---|---|
 | always | A container engine that answers: Kiri, Docker (Docker Desktop, Docker Engine or any `docker context`) or Podman; Compose v2 (`kiri compose`, `docker compose`, `podman compose`); BuildKit; memory for containers (4 GiB+); free disk (10 GiB+); port 8080 |
-| `--dev` / `-Dev` | git, GNU make, a C toolchain (Xcode Command Line Tools, gcc/clang, or MSVC Build Tools), cmake, rustup and the toolchain of `rust-toolchain.toml`, `protoc` with its well-known types, Node 24+ and npm, Python 3.9+ with `venv`, a `docker` CLI for `make e2e`, and an engine socket that testcontainers finds for `make test-integration` (it ignores docker contexts; set `DOCKER_HOST` otherwise) |
-
-Options:
-
-| `install.sh` | `install.ps1` | What it does |
-|---|---|---|
-| `--dev` | `-Dev` | Also check the development tools |
-| `--install` | `-Install` | Install what is missing: brew (macOS); apt, dnf, pacman, zypper or apk (Linux, with sudo); winget (Windows). Shows the commands and asks first |
-| `--yes` | `-Yes` | Do not ask before installing |
-| `--engine auto\|docker\|kiri\|podman` | `-Engine ...` | Check this engine only. `auto` takes the first that works: Kiri, then Docker, then Podman |
+| `--dev` / `-Dev` | git, GNU make, a C toolchain, cmake, rustup and the toolchain of `rust-toolchain.toml`, `protoc` with its well-known types, Node 24+ and npm, Python 3.9+ with `venv`, a `docker` CLI for `make e2e`, and an engine socket that testcontainers finds for `make test-integration` (it ignores docker contexts; set `DOCKER_HOST` otherwise) |
 
 The exit code is 0 when everything required is there (warnings are fine), 1 when something is missing and 2 for a wrong option, so CI and other scripts can use it. `NO_COLOR=1` turns colours off.
-
-A run ends with the command that starts the demo on the engine it found, for example `kiri compose up` or `make run COMPOSE="kiri compose"`. A few things `--install` leaves to you and says so: the Kiri app, the MSVC Build Tools (it prints the `winget` command), Node 24 where the distribution has no package for it, and logging out and in after being added to the `docker` group. On Windows, `make ci` runs most smoothly in WSL2 with `./install.sh --dev`.
 
 ## How it is built
 
